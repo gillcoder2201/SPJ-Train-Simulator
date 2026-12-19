@@ -1,828 +1,241 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Indian Railways 3D Train Simulator — Punjab Route</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-    html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      background: #87ceeb;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    }
-    #canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; }
-    canvas { display: block; width: 100%; height: 100%; }
-
-    /* Top HUD */
-    #hud {
-      position: fixed; top: 12px; left: 12px; right: 12px;
-      display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
-      pointer-events: none; z-index: 10;
-    }
-    .pill {
-      pointer-events: auto;
-      background: rgba(15, 23, 42, 0.78);
-      backdrop-filter: blur(8px);
-      color: #f8fafc;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 12px;
-      padding: 8px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      display: flex; align-items: center; gap: 8px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.22);
-    }
-    .pill strong { color: #fbbf24; }
-    button.btn {
-      pointer-events: auto;
-      cursor: pointer;
-      border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(30, 41, 59, 0.9);
-      color: #fff;
-      border-radius: 10px;
-      padding: 7px 11px;
-      font-size: 12px;
-      font-weight: 700;
-      transition: transform 0.08s ease, background 0.15s ease;
-    }
-    button.btn:hover { background: rgba(51, 65, 85, 0.95); }
-    button.btn:active { transform: scale(0.96); }
-    button.btn.primary { background: #ea580c; border-color: #fb923c; }
-    button.btn.primary:hover { background: #c2410c; }
-
-    /* Station Banner */
-    #station-banner {
-      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.88);
-      border: 2px solid #fbbf24;
-      color: #fff;
-      padding: 8px 18px;
-      border-radius: 14px;
-      text-align: center;
-      z-index: 12;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 0.35s ease;
-      box-shadow: 0 10px 28px rgba(0,0,0,0.35);
-    }
-    #station-banner.show { opacity: 1; }
-    #station-banner .sub { font-size: 11px; color: #fde68a; letter-spacing: 0.5px; }
-    #station-banner .main { font-size: 16px; font-weight: 800; }
-
-    /* Route Progress Bar */
-    #route-bar {
-      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
-      width: min(92vw, 760px);
-      background: rgba(15, 23, 42, 0.78);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 999px;
-      padding: 6px 12px;
-      z-index: 10;
-      pointer-events: none;
-    }
-    #route-track {
-      position: relative; height: 6px; background: rgba(255,255,255,0.18); border-radius: 999px;
-      margin: 8px 6px;
-    }
-    #route-fill {
-      position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-      background: linear-gradient(90deg, #f97316, #fbbf24);
-      border-radius: 999px;
-    }
-    #route-train-dot {
-      position: absolute; top: 50%; left: 0%; transform: translate(-50%, -50%);
-      width: 14px; height: 14px; border-radius: 50%;
-      background: #ef4444; border: 2px solid #fff;
-      box-shadow: 0 0 10px rgba(239,68,68,0.9);
-    }
-    #route-labels {
-      display: flex; justify-content: space-between; font-size: 9px; color: #cbd5e1;
-      overflow: hidden; white-space: nowrap; gap: 2px;
-    }
-
-    /* Bottom Controls */
-    #controls {
-      position: fixed; bottom: 14px; left: 12px; right: 12px;
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      z-index: 15; pointer-events: none;
-    }
-    .ctrl-group { display: flex; gap: 8px; pointer-events: auto; }
-    .ctrl-btn {
-      background: rgba(15, 23, 42, 0.85);
-      color: #fff;
-      border: 1px solid rgba(255,255,255,0.22);
-      border-radius: 14px;
-      padding: 12px 16px;
-      font-size: 13px; font-weight: 800;
-      cursor: pointer;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.28);
-      touch-action: manipulation;
-    }
-    .ctrl-btn:active, .ctrl-btn.active { background: #ea580c; transform: scale(0.96); }
-
-    /* Start Overlay */
-    #start-overlay {
-      position: fixed; inset: 0; z-index: 30;
-      background: radial-gradient(circle at top, rgba(15,23,42,0.72), rgba(2,6,23,0.92));
-      display: flex; align-items: center; justify-content: center; padding: 20px;
-    }
-    .card {
-      max-width: 560px; width: 100%;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 22px; padding: 26px; color: #f8fafc;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.5);
-    }
-    .card h1 { font-size: 24px; color: #fbbf24; margin-bottom: 6px; }
-    .card p { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin-bottom: 14px; }
-    .station-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
-    .chip {
-      font-size: 11px; padding: 4px 9px; border-radius: 999px;
-      background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.35); color: #fde68a;
-    }
-    .card-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-    .card-actions .btn { padding: 11px 18px; font-size: 14px; }
-  </style>
-</head>
-<body>
-  <div id="canvas-wrap"></div>
-
-  <div id="hud">
-    <div class="pill">
-      <span>SPD</span> <strong id="hud-speed">0</strong> <span>km/h</span>
-      <span>|</span>
-      <span>NOTCH</span> <strong id="hud-notch">0</strong>
-      <span>|</span>
-      <span>BRK</span> <strong id="hud-brake">0%</strong>
-    </div>
-    <div class="pill">
-      <span>NEXT</span> <strong id="hud-next">Shahpur Jajan Jn</strong>
-      <span>|</span>
-      <span>DIST</span> <strong id="hud-dist">0.0</strong> <span>km</span>
-    </div>
-    <div style="display:flex; gap:6px; pointer-events:auto;">
-      <button class="btn" id="btn-cam">CAM: CHASE (C)</button>
-      <button class="btn" id="btn-horn">HORN (H)</button>
-      <button class="btn" id="btn-audio">SOUND: ON</button>
-    </div>
-  </div>
-
-  <div id="station-banner">
-    <div class="sub" id="banner-tri"></div>
-    <div class="main" id="banner-title"></div>
-  </div>
-
-  <div id="route-bar">
-    <div id="route-track">
-      <div id="route-fill"></div>
-      <div id="route-train-dot"></div>
-    </div>
-    <div id="route-labels"></div>
-  </div>
-
-  <div id="controls">
-    <div class="ctrl-group">
-      <button class="ctrl-btn" id="btn-brake">BRAKE (S / ↓)</button>
-      <button class="ctrl-btn" id="btn-throttle">THROTTLE (W / ↑)</button>
-    </div>
-    <div class="ctrl-group">
-      <button class="ctrl-btn" id="btn-horn-m">HORN</button>
-      <button class="ctrl-btn" id="btn-cam-m">CAM</button>
-    </div>
-  </div>
-
-  <div id="start-overlay">
-    <div class="card">
-      <h1>Indian Railways 3D Simulator</h1>
-      <p>
-        WAP-7 electric locomotive &amp; LHB rake on the Punjab route — featuring trilingual
-        <strong>Punjabi / Hindi / English</strong> station boards, animated platform crowds,
-        <strong>Sakki Nala Bridge</strong> right after Shahpur Jajan Jn, and 5 camera angles.
-      </p>
-      <div class="station-chips">
-        <span class="chip">1. Shahpur Jajan Jn</span>
-        <span class="chip">2. Shikar Cantt</span>
-        <span class="chip">3. Kila Lal Singh</span>
-        <span class="chip">4. Batala Jn</span>
-        <span class="chip">5. Jaintipura</span>
-        <span class="chip">6. Kathunangal</span>
-        <span class="chip">7. Verka Jn</span>
-        <span class="chip">8. Amritsar Jn</span>
-      </div>
-      <div class="card-actions">
-        <button class="btn primary" id="btn-start">Start Driving</button>
-        <button class="btn" id="btn-demo">Demo Cruise</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script>
-    (() => {
-      const STATIONS = [
-        { code: 'SHPJ', en: 'Shahpur Jajan Jn', pa: 'ਸ਼ਾਹਪੁਰ ਜਾਜਨ ਜੰ.', hi: 'शाहपुर जाजन जं.', z: -40 },
-        { code: 'SKCT', en: 'Shikar Cantt',     pa: 'ਸ਼ਿਕਾਰ ਕੈਂਟ',       hi: 'शिकार कैंट',       z: -420 },
-        { code: 'KLS',  en: 'Kila Lal Singh',   pa: 'ਕਿਲ੍ਹਾ ਲਾਲ ਸਿੰਘ',  hi: 'किला लाल सिंह',    z: -800 },
-        { code: 'BAT',  en: 'Batala Jn',        pa: 'ਬਟਾਲਾ ਜੰ.',        hi: 'बटाला जं.',        z: -1240 },
-        { code: 'JNP',  en: 'Jaintipura',       pa: 'ਜੈਂਤੀਪੁਰਾ',        hi: 'जैतीपुरा',         z: -1620 },
-        { code: 'KTG',  en: 'Kathunangal',      pa: 'ਕੱਥੂਨੰਗਲ',        hi: 'कत्थूनंगल',       z: -2000 },
-        { code: 'VRK',  en: 'Verka Jn',         pa: 'ਵੇਰਕਾ ਜੰ.',        hi: 'वेरका जं.',        z: -2420 },
-        { code: 'ASR',  en: 'Amritsar Jn',      pa: 'ਅੰਮ੍ਰਿਤਸਰ ਜੰ.',     hi: 'अमृतसर जं.',       z: -2860 },
-      ];
-
-      // Sakki Nala Bridge right after Shahpur Jajan Jn
-      const SAKKI_BRIDGE = { startZ: -115, endZ: -235 };
-
-      // Build route labels
-      const routeLabelsEl = document.getElementById('route-labels');
-      STATIONS.forEach((s, i) => {
-        const span = document.createElement('span');
-        span.textContent = `${i + 1}.${s.code}`;
-        routeLabelsEl.appendChild(span);
-      });
-
-      // Three.js Setup
-      const container = document.getElementById('canvas-wrap');
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x87ceeb);
-      scene.fog = new THREE.FogExp2(0x9fd3ea, 0.00145);
-
-      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 1600);
-      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      container.appendChild(renderer.domElement);
-
-      // Lighting
-      const hemi = new THREE.HemisphereLight(0xdff4ff, 0x4d6b3c, 0.9);
-      scene.add(hemi);
-      const sun = new THREE.DirectionalLight(0xfff5e0, 1.15);
-      sun.position.set(120, 220, 140);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.camera.near = 10;
-      sun.shadow.camera.far = 700;
-      const d = 140;
-      sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
-      sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
-      scene.add(sun);
-
-      const TOTAL_LEN = 3150;
-
-      // Ground / Punjab Fields (with gap at Sakki Nala Bridge)
-      const groundMat = new THREE.MeshLambertMaterial({ color: 0x6b8e23 });
-      const groundSegs = [
-        { z1: 220, z2: SAKKI_BRIDGE.startZ },
-        { z1: SAKKI_BRIDGE.endZ, z2: -TOTAL_LEN }
-      ];
-      groundSegs.forEach(seg => {
-        const len = Math.abs(seg.z1 - seg.z2);
-        const geo = new THREE.PlaneGeometry(1400, len);
-        const mesh = new THREE.Mesh(geo, groundMat);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(0, 0, (seg.z1 + seg.z2) / 2);
-        mesh.receiveShadow = true;
-        scene.add(mesh);
-      });
-
-      // Sakki Nala Water & Banks
-      const bridgeMidZ = (SAKKI_BRIDGE.startZ + SAKKI_BRIDGE.endZ) / 2;
-      const bridgeLen = Math.abs(SAKKI_BRIDGE.startZ - SAKKI_BRIDGE.endZ);
-      const waterGeo = new THREE.PlaneGeometry(1400, bridgeLen);
-      const waterMat = new THREE.MeshPhongMaterial({ color: 0x2b7a9b, shininess: 80 });
-      const water = new THREE.Mesh(waterGeo, waterMat);
-      water.rotation.x = -Math.PI / 2;
-      water.position.set(0, -3.2, bridgeMidZ);
-      scene.add(water);
-
-      // Steel Girder Truss Bridge for Sakki Nala
-      function buildSakkiBridge() {
-        const g = new THREE.Group();
-        const deckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
-        const trussMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.5, roughness: 0.4 });
-
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.7, bridgeLen), deckMat);
-        deck.position.set(0, 0.05, bridgeMidZ);
-        deck.receiveShadow = true;
-        g.add(deck);
-
-        [-3.2, 3.2].forEach(x => {
-          const chordBot = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, bridgeLen), trussMat);
-          chordBot.position.set(x, 0.4, bridgeMidZ);
-          g.add(chordBot);
-
-          const chordTop = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, bridgeLen), trussMat);
-          chordTop.position.set(x, 4.4, bridgeMidZ);
-          g.add(chordTop);
-
-          const posts = 10;
-          for (let i = 0; i <= posts; i++) {
-            const z = SAKKI_BRIDGE.startZ - (i / posts) * bridgeLen;
-            const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.2, 0.3), trussMat);
-            post.position.set(x, 2.4, z);
-            g.add(post);
-
-            if (i < posts) {
-              const diag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.4, 0.22), trussMat);
-              diag.position.set(x, 2.4, z - (bridgeLen / posts) * 0.5);
-              diag.rotation.x = (i % 2 === 0 ? 1 : -1) * 0.68;
-              g.add(diag);
-            }
-          }
-        });
-
-        // Bridge piers
-        [-22, 22].forEach(offset => {
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.6, 2.6), new THREE.MeshLambertMaterial({ color: 0x64748b }));
-          pier.position.set(0, -2.0, bridgeMidZ + offset);
-          g.add(pier);
-        });
-
-        scene.add(g);
-      }
-      buildSakkiBridge();
-
-      // Railway Tracks + Sleepers + Catenary Poles
-      function buildTracks() {
-        const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.3 });
-        const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x3f2e21 });
-        const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4 });
-
-        [-0.75, 0.75].forEach(rx => {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, TOTAL_LEN + 300), railMat);
-          rail.position.set(rx, 0.52, -TOTAL_LEN / 2 + 100);
-          scene.add(rail);
-        });
-
-        const sleeperGeo = new THREE.BoxGeometry(2.8, 0.14, 0.28);
-        const sleeperCount = 950;
-        const instSleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
-        const dummy = new THREE.Object3D();
-        for (let i = 0; i < sleeperCount; i++) {
-          dummy.position.set(0, 0.4, 180 - i * 3.5);
-          dummy.updateMatrix();
-          instSleepers.setMatrixAt(i, dummy.matrix);
-        }
-        scene.add(instSleepers);
-
-        // Catenary masts & wire
-        for (let z = 140; z > -TOTAL_LEN; z -= 65) {
-          const mast = new THREE.Mesh(new THREE.BoxGeometry(0.22, 7.6, 0.22), poleMat);
-          mast.position.set(4.6, 3.8, z);
-          scene.add(mast);
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 0.14), poleMat);
-          arm.position.set(2.3, 6.8, z);
-          scene.add(arm);
-        }
-        const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, TOTAL_LEN + 260, 4), railMat);
-        wire.rotation.x = Math.PI / 2;
-        wire.position.set(0, 6.5, -TOTAL_LEN / 2 + 100);
-        scene.add(wire);
-      }
-      buildTracks();
-
-      // Punjab Scenery (Trees & Mustard/Wheat patches)
-      function buildScenery() {
-        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
-        const crownMat = new THREE.MeshLambertMaterial({ color: 0x2d6a4f });
-        const fieldMat = new THREE.MeshLambertMaterial({ color: 0xeab308 });
-        let seed = 42;
-        const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-
-        for (let z = 120; z > -TOTAL_LEN; z -= 26) {
-          if (z < SAKKI_BRIDGE.startZ && z > SAKKI_BRIDGE.endZ) continue;
-          const nearStation = STATIONS.some(s => Math.abs(s.z - z) < 55);
-          if (nearStation) continue;
-
-          [-1, 1].forEach(side => {
-            if (rand() > 0.35) {
-              const x = side * (16 + rand() * 48);
-              const tree = new THREE.Group();
-              const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.2, 6), trunkMat);
-              trunk.position.y = 1.6;
-              const crown = new THREE.Mesh(new THREE.ConeGeometry(2.4 + rand() * 1.2, 6.5, 7), crownMat);
-              crown.position.y = 5.6;
-              tree.add(trunk, crown);
-              tree.position.set(x, 0, z);
-              scene.add(tree);
-            }
-            if (rand() > 0.65) {
-              const patch = new THREE.Mesh(new THREE.BoxGeometry(22, 0.15, 16), fieldMat);
-              patch.position.set(side * (35 + rand() * 25), 0.08, z);
-              scene.add(patch);
-            }
-          });
-        }
-      }
-      buildScenery();
-
-      // Trilingual Station Board Texture (Punjabi / Hindi / English)
-      function makeTrilingualBoardTexture(station) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 1024;
-        canvas.height = 256;
-        const ctx = canvas.getContext('2d');
-
-        // Classic Indian Railways Yellow Board with Black Border
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 14;
-        ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
-
-        ctx.fillStyle = '#0f172a';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        // Punjabi (Gurmukhi)
-        ctx.font = 'bold 54px "Noto Sans Gurmukhi", sans-serif';
-        ctx.fillText(station.pa, canvas.width / 2, 54);
-
-        // Hindi (Devanagari)
-        ctx.font = 'bold 52px "Noto Sans Devanagari", sans-serif';
-        ctx.fillText(station.hi, canvas.width / 2, 126);
-
-        // English
-        ctx.font = 'bold 58px system-ui, sans-serif';
-        ctx.fillText(station.en.toUpperCase(), canvas.width / 2, 200);
-
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.needsUpdate = true;
-        return tex;
-      }
-
-      // Build Stations + Animated Crowds
-      const crowdAgents = [];
-      function buildStations() {
-        const platMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-        const shedMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-        const shirtColors = [0xffffff, 0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xec4899];
-
-        STATIONS.forEach((st) => {
-          const g = new THREE.Group();
-          const platLen = 96;
-
-          const plat = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.15, platLen), platMat);
-          plat.position.set(-7.6, 0.58, st.z);
-          plat.receiveShadow = true;
-          g.add(plat);
-
-          // Yellow safety line
-          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, platLen), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-          stripe.position.set(-3.7, 1.17, st.z);
-          g.add(stripe);
-
-          // Station roof shed
-          const roof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.4, 48), shedMat);
-          roof.position.set(-8.2, 5.4, st.z);
-          g.add(roof);
-
-          // Trilingual Nameboard
-          const tex = makeTrilingualBoardTexture(st);
-          const boardMat = new THREE.MeshBasicMaterial({ map: tex });
-          const board = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.4, 0.35), boardMat);
-          board.position.set(-5.2, 3.6, st.z + 18);
-          board.rotation.y = 0.25;
-          g.add(board);
-
-          // Pillars
-          [-1.8, 1.8].forEach(ox => {
-            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.4, 6), shedMat);
-            p.position.set(-5.2 + ox, 1.7, st.z + 18);
-            g.add(p);
-          });
-
-          // Animated Platform Crowd
-          const count = 20;
-          for (let i = 0; i < count; i++) {
-            const person = new THREE.Group();
-            const col = shirtColors[(i + st.en.length) % shirtColors.length];
-            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.05, 6), new THREE.MeshLambertMaterial({ color: col }));
-            body.position.y = 0.52;
-            const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshLambertMaterial({ color: 0xd9a07a }));
-            head.position.y = 1.25;
-            person.add(body, head);
-
-            const px = -5.2 - (i % 3) * 1.15;
-            const pz = st.z - 34 + (i * 3.4);
-            person.position.set(px, 1.15, pz);
-            g.add(person);
-
-            crowdAgents.push({
-              mesh: person,
-              baseX: px,
-              phase: i * 0.9 + st.z * 0.01
-            });
-          }
-
-          scene.add(g);
-        });
-      }
-      buildStations();
-
-      // WAP-7 Locomotive + LHB Coaches
-      const trainGroup = new THREE.Group();
-      function createBogie() {
-        const bogie = new THREE.Group();
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.4, 3.4), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-        frame.position.y = 0.35;
-        bogie.add(frame);
-        [-1.1, 1.1].forEach(wz => {
-          [-1.05, 1.05].forEach(wx => {
-            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7 }));
-            wheel.rotation.z = Math.PI / 2;
-            wheel.position.set(wx, 0.45, wz);
-            bogie.add(wheel);
-          });
-        });
-        return bogie;
-      }
-
-      function buildWAP7() {
-        const loco = new THREE.Group();
-        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-        const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
-        const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5 });
-
-        const body = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.1, 15.6), whiteMat);
-        body.position.set(0, 2.35, 0);
-        body.castShadow = true;
-        loco.add(body);
-
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.08, 0.55, 15.65), redMat);
-        stripe.position.set(0, 1.65, 0);
-        loco.add(stripe);
-
-        // Windshield & Headlight (front is -Z)
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.95, 0.2), darkMat);
-        glass.position.set(0, 3.1, -7.82);
-        loco.add(glass);
-
-        const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfffbeb }));
-        headlight.position.set(0, 1.35, -7.88);
-        loco.add(headlight);
-
-        const spot = new THREE.SpotLight(0xfff7d6, 2.2, 130, Math.PI / 6, 0.5);
-        spot.position.set(0, 1.4, -7.9);
-        spot.target.position.set(0, 0.5, -90);
-        loco.add(spot, spot.target);
-
-        // Pantograph
-        const panto = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.7, 2.2), darkMat);
-        panto.position.set(0, 4.35, 2.5);
-        loco.add(panto);
-
-        const b1 = createBogie(); b1.position.set(0, 0.5, -5.2);
-        const b2 = createBogie(); b2.position.set(0, 0.5, 5.2);
-        loco.add(b1, b2);
-
-        return loco;
-      }
-
-      function buildLHBCoach() {
-        const coach = new THREE.Group();
-        const redMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 });
-        const greyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45 });
-        const winMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15 });
-
-        const body = new THREE.Mesh(new THREE.BoxGeometry(3.02, 2.95, 17.8), redMat);
-        body.position.set(0, 2.35, 0);
-        body.castShadow = true;
-        coach.add(body);
-
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.25, 17.5), greyMat);
-        roof.position.set(0, 3.92, 0);
-        coach.add(roof);
-
-        for (let z = -6.8; z <= 6.8; z += 2.25) {
-          [-1.53, 1.53].forEach(x => {
-            const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.25), winMat);
-            win.position.set(x, 2.65, z);
-            coach.add(win);
-          });
-        }
-
-        const b1 = createBogie(); b1.position.set(0, 0.5, -6.0);
-        const b2 = createBogie(); b2.position.set(0, 0.5, 6.0);
-        coach.add(b1, b2);
-
-        return coach;
-      }
-
-      const loco = buildWAP7();
-      trainGroup.add(loco);
-      for (let i = 1; i <= 4; i++) {
-        const coach = buildLHBCoach();
-        coach.position.set(0, 0, i * 19.6);
-        trainGroup.add(coach);
-      }
-      scene.add(trainGroup);
-
-      // Web Audio API Horn & Track Clack
-      let audioCtx = null;
-      let soundOn = true;
-      function ensureAudio() {
-        if (!audioCtx) {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (Ctx) audioCtx = new Ctx();
-        }
-        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-      }
-      function playHorn() {
-        if (!soundOn) return;
-        ensureAudio();
-        if (!audioCtx) return;
-        const now = audioCtx.currentTime;
-        [370, 466].forEach(freq => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(freq, now);
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.exponentialRampToValueAtTime(0.08, now + 0.06);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-          osc.connect(gain).connect(audioCtx.destination);
-          osc.start(now);
-          osc.stop(now + 0.9);
-        });
-      }
-
-      // Simulation State
-      let started = false;
-      let demoMode = false;
-      let trainZ = 40;
-      let speedKmh = 0; // km/h
-      let notch = 0; // -2 to +4
-      let brakePct = 0;
-      let camMode = 0; // 0:Chase, 1:Cab, 2:Side, 3:Trackside, 4:Aerial
-      const CAM_NAMES = ['CHASE', 'CAB', 'SIDE', 'TRACKSIDE', 'AERIAL'];
-
-      const keys = {};
-      window.addEventListener('keydown', e => {
-        keys[e.code] = true;
-        if (e.code === 'KeyC') cycleCam();
-        if (e.code === 'KeyH') playHorn();
-      });
-      window.addEventListener('keyup', e => { keys[e.code] = false; });
-
-      let holdThrottle = false, holdBrake = false;
-      const bindHold = (id, setter) => {
-        const el = document.getElementById(id);
-        const down = () => { setter(true); el.classList.add('active'); };
-        const up = () => { setter(false); el.classList.remove('active'); };
-        el.addEventListener('pointerdown', down);
-        el.addEventListener('pointerup', up);
-        el.addEventListener('pointerleave', up);
-        el.addEventListener('pointercancel', up);
-      };
-      bindHold('btn-throttle', v => holdThrottle = v);
-      bindHold('btn-brake', v => holdBrake = v);
-
-      function cycleCam() {
-        camMode = (camMode + 1) % CAM_NAMES.length;
-        document.getElementById('btn-cam').textContent = `CAM: ${CAM_NAMES[camMode]} (C)`;
-      }
-      document.getElementById('btn-cam').onclick = cycleCam;
-      document.getElementById('btn-cam-m').onclick = cycleCam;
-      document.getElementById('btn-horn').onclick = playHorn;
-      document.getElementById('btn-horn-m').onclick = playHorn;
-      document.getElementById('btn-audio').onclick = () => {
-        soundOn = !soundOn;
-        document.getElementById('btn-audio').textContent = `SOUND: ${soundOn ? 'ON' : 'OFF'}`;
-      };
-
-      document.getElementById('btn-start').onclick = () => {
-        ensureAudio();
-        started = true; demoMode = false;
-        document.getElementById('start-overlay').style.display = 'none';
-        playHorn();
-      };
-      document.getElementById('btn-demo').onclick = () => {
-        ensureAudio();
-        started = true; demoMode = true;
-        document.getElementById('start-overlay').style.display = 'none';
-        playHorn();
-      };
-
-      // Station Banner Trigger
-      let lastBannerCode = '';
-      const bannerEl = document.getElementById('station-banner');
-      let bannerTimer = null;
-      function showStationBanner(st) {
-        if (lastBannerCode === st.code) return;
-        lastBannerCode = st.code;
-        document.getElementById('banner-tri').textContent = `${st.pa}  •  ${st.hi}`;
-        document.getElementById('banner-title').textContent = st.en.toUpperCase();
-        bannerEl.classList.add('show');
-        clearTimeout(bannerTimer);
-        bannerTimer = setTimeout(() => bannerEl.classList.remove('show'), 4200);
-      }
-
-      // Main Loop
-      let prevTime = performance.now();
-      let clackAccum = 0;
-
-      function animate(now) {
-        requestAnimationFrame(animate);
-        const dt = Math.min((now - prevTime) / 1000, 0.05);
-        prevTime = now;
-
-        // Controls
-        if (started) {
-          if (demoMode) {
-            const nearSt = STATIONS.some(s => Math.abs(s.z - trainZ) < 42);
-            notch = nearSt ? -1 : 3;
-            brakePct = nearSt ? 55 : 0;
-          } else {
-            const acc = keys['KeyW'] || keys['ArrowUp'] || holdThrottle;
-            const brk = keys['KeyS'] || keys['ArrowDown'] || holdBrake;
-            if (acc) { notch = Math.min(4, notch + dt * 3); brakePct = Math.max(0, brakePct - dt * 80); }
-            else if (brk) { brakePct = Math.min(100, brakePct + dt * 95); notch = Math.max(-2, notch - dt * 4); }
-            else { notch += (0 - notch) * Math.min(1, dt * 2.5); brakePct = Math.max(0, brakePct - dt * 35); }
-          }
-        }
-
-        // Physics
-        const accel = notch * 6.5 - (brakePct / 100) * 14 - (speedKmh * 0.035);
-        speedKmh = Math.max(0, Math.min(130, speedKmh + accel * dt));
-        const speedMps = speedKmh / 3.6;
-        trainZ -= speedMps * dt;
-        if (trainZ < -TOTAL_LEN + 120) trainZ = 60;
-
-        trainGroup.position.set(0, 0, trainZ);
-
-        // Track clack sound
-        clackAccum += speedMps * dt;
-        if (clackAccum > 18 && soundOn && audioCtx && speedKmh > 6) {
-          clackAccum = 0;
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          osc.frequency.value = 110;
-          g.gain.setValueAtTime(0.03, audioCtx.currentTime);
-          g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.05);
-          osc.connect(g).connect(audioCtx.destination);
-          osc.start(); osc.stop(audioCtx.currentTime + 0.06);
-        }
-
-        // Crowd animation
-        const t = now * 0.003;
-        for (let i = 0; i < crowdAgents.length; i++) {
-          const c = crowdAgents[i];
-          c.mesh.position.x = c.baseX + Math.sin(t + c.phase) * 0.35;
-        }
-
-        // Camera Modes
-        if (camMode === 0) { // Chase
-          camera.position.lerp(new THREE.Vector3(10.5, 8.8, trainZ + 29), 0.08);
-          camera.lookAt(0, 2.6, trainZ - 14);
-        } else if (camMode === 1) { // Cab
-          camera.position.set(0, 3.85, trainZ - 6.8);
-          camera.lookAt(0, 2.7, trainZ - 70);
-        } else if (camMode === 2) { // Side
-          camera.position.lerp(new THREE.Vector3(-19, 5.2, trainZ + 12), 0.08);
-          camera.lookAt(0, 2.5, trainZ + 10);
-        } else if (camMode === 3) { // Trackside
-          camera.position.set(5.6, 1.8, trainZ - 26);
-          camera.lookAt(0, 2.2, trainZ + 6);
-        } else { // Aerial
-          camera.position.lerp(new THREE.Vector3(0, 56, trainZ + 44), 0.07);
-          camera.lookAt(0, 0, trainZ - 25);
-        }
-
-        // Shadow frustum follows train
-        sun.position.set(110, 210, trainZ + 80);
-        sun.target.position.set(0, 0, trainZ - 30);
-        sun.target.updateMatrixWorld();
-
-        // HUD & Stations
-        const nextSt = STATIONS.find(s => s.z < trainZ - 18) || STATIONS[STATIONS.length - 1];
-        const nearSt = STATIONS.find(s => Math.abs(s.z - trainZ) < 62);
-        if (nearSt) showStationBanner(nearSt);
-
-        document.getElementById('hud-speed').textContent = Math.round(speedKmh);
-        document.getElementById('hud-notch').textContent = (notch >= 0 ? '+' : '') + notch.toFixed(1);
-        document.getElementById('hud-brake').textContent = Math.round(brakePct) + '%';
-        document.getElementById('hud-next').textContent = nextSt.en;
-        document.getElementById('hud-dist').textContent = (Math.max(0, 40 - trainZ) / 1000).toFixed(2);
-
-        const pct = Math.max(0, Math.min(100, ((40 - trainZ) / (40 - STATIONS[STATIONS.length - 1].z)) * 100));
-        document.getElementById('route-fill').style.width = pct + '%';
-        document.getElementById('route-train-dot').style.left = pct + '%';
-
-        renderer.render(scene, camera);
-      }
-      requestAnimationFrame(animate);
-
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-    })();
-  </script>
-</body>
-</html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Indian Railways 3D Simulator — Punjab Route</title>
+<meta name="claude:search" content="A 3D Indian Railways train driving simulator on the Punjab route. Pick any start and end station, then drive a WAP-7 electric locomotive with LHB coaches by hand or with auto cruise. Realistic sky, shadows, trilingual station boards, platform crowds and Sakki Nala bridge; five camera angles. Similar to a train sim game.">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#9fc4e0;font-family:system-ui,sans-serif;color:#f8fafc}
+#w{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;z-index:5;pointer-events:none}
+.p{pointer-events:auto;background:rgba(15,23,42,.8);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 10px;font-size:12px;font-weight:600;display:flex;gap:6px;align-items:center}
+.p b{color:#fbbf24}
+.b{cursor:pointer;border:1px solid rgba(255,255,255,.25);background:#1e293b;color:#fff;border-radius:9px;padding:6px 9px;font-size:11px;font-weight:700}
+.b.o{background:#ea580c;border-color:#fb923c;padding:11px 18px;font-size:14px}
+#bn{position:fixed;top:calc(88px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:rgba(15,23,42,.9);border:2px solid #fbbf24;border-radius:14px;padding:8px 20px;text-align:center;opacity:0;transition:opacity .4s;z-index:6;pointer-events:none}
+#bn.on{opacity:1}#bs{font-size:11px;color:#fde68a}#bt{font-size:16px;font-weight:800;line-height:1.35}
+#rb{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(92vw,720px);height:38px;background:rgba(15,23,42,.8);border-radius:12px;z-index:5}
+#rt{position:absolute;left:18px;right:18px;top:10px;height:5px;background:rgba(255,255,255,.2);border-radius:5px}
+#rf{height:100%;width:0;background:linear-gradient(90deg,#f97316,#fbbf24);border-radius:5px}
+.m{position:absolute;top:-3px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:#fff}
+.m i{position:absolute;top:13px;left:50%;transform:translateX(-50%);font:600 8px system-ui;font-style:normal;color:#cbd5e1}
+#dot{position:absolute;top:-4px;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:#ef4444;border:2px solid #fff}
+#ct{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:10px;right:10px;display:flex;justify-content:space-between;z-index:7}
+.c{background:rgba(15,23,42,.88);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:14px 20px;font-weight:800;font-size:13px;touch-action:none}
+.c.d{background:#ea580c}
+.ov{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at top,rgba(15,23,42,.75),rgba(2,6,23,.95));display:flex;align-items:center;justify-content:center;padding:16px}
+.cd{max-width:520px;width:100%;background:rgba(15,23,42,.96);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:22px}
+.cd h1{font-size:22px;color:#fbbf24;margin-bottom:6px}.cd p{font-size:13px;color:#cbd5e1;line-height:1.5;margin-bottom:12px}
+.cd label{font-size:11px;color:#fde68a;display:block;margin:8px 0 3px}
+select{width:100%;padding:10px;border-radius:10px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:14px}
+.ac{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+</style></head><body>
+<div id="w"></div>
+<div id="hud"><div class="p">SPD <b id="sp">0</b> km/h · NOTCH <b id="nt">0</b> · BRK <b id="bk">0</b>%</div>
+<div class="p">NEXT <b id="nx">–</b> · <b id="ds">0</b></div>
+<div class="p" style="gap:4px"><button class="b" id="cb">CAM</button><button class="b" id="hb">HORN</button><button class="b" id="sb">SOUND ON</button><button class="b" id="ab">AUTO OFF</button></div></div>
+<div id="bn"><div id="bs"></div><div id="bt"></div></div>
+<div id="rb"><div id="rt"><div id="rf"></div><div id="dot"></div></div></div>
+<div id="ct"><div style="display:flex;gap:8px"><button class="c" id="bB">BRAKE (S)</button><button class="c d" id="bT">THROTTLE (W)</button></div></div>
+<div class="ov" id="ov"><div class="cd"><h1>Indian Railways 3D Simulator</h1>
+<p>WAP-7 electric loco with an LHB rake on the Punjab route. Choose your own journey, then stop at every station on the way. Keys: W/S throttle and brake, H horn, C camera, A auto.</p>
+<label>FROM</label><select id="fr"></select><label>TO</label><select id="to"></select>
+<div class="ac"><button class="b o" id="go" disabled>Loading…</button><button class="b" id="dm" disabled>Demo Cruise</button><button class="b" id="sw">Swap</button></div></div></div>
+<div class="ov" id="en" style="display:none"><div class="cd"><h1>Journey Complete</h1><p id="et"></p><div class="ac"><button class="b o" id="nj">New Journey</button></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const S=[{c:'SHPJ',en:'Shahpur Jajan Jn',pa:'ਸ਼ਾਹਪੁਰ ਜਾਜਨ ਜੰ.',hi:'शाहपुर जाजन जं.',z:-40},
+{c:'SKCT',en:'Shikar Cantt',pa:'ਸ਼ਿਕਾਰ ਕੈਂਟ',hi:'शिकार कैंट',z:-1340},
+{c:'KLS',en:'Kila Lal Singh',pa:'ਕਿਲ੍ਹਾ ਲਾਲ ਸਿੰਘ',hi:'किला लाल सिंह',z:-2840},
+{c:'BAT',en:'Batala Jn',pa:'ਬਟਾਲਾ ਜੰ.',hi:'बटाला जं.',z:-4540},
+{c:'JNP',en:'Jaintipura',pa:'ਜੈਂਤੀਪੁਰਾ',hi:'जैतीपुरा',z:-5940},
+{c:'KTG',en:'Kathunangal',pa:'ਕੱਥੂਨੰਗਲ',hi:'कत्थूनंगल',z:-7540},
+{c:'VRK',en:'Verka Jn',pa:'ਵੇਰਕਾ ਜੰ.',hi:'वेरका जं.',z:-9040},
+{c:'ASR',en:'Amritsar Jn',pa:'ਅੰਮ੍ਰਿਤਸਰ ਜੰ.',hi:'अमृतसर जं.',z:-10840}];
+const BR={a:-260,b:-380},LEN=11600,$=id=>document.getElementById(id);
+S.forEach((s,i)=>{['fr','to'].forEach(id=>{const o=document.createElement('option');o.value=i;o.textContent=`${s.en} (${s.c})`;$(id).appendChild(o)})});
+$('to').value=7;
+const fl=Promise.race([Promise.all([document.fonts.load('700 40px "Noto Sans Gurmukhi"','ਸ'),document.fonts.load('700 40px "Noto Sans Devanagari"','शा')]),new Promise(r=>setTimeout(r,2500))]).catch(()=>0);
+fl.then(main);
+function main(){
+const R=THREE;
+const ren=new R.WebGLRenderer({antialias:true});
+ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio||1,2));
+ren.outputEncoding=R.sRGBEncoding;ren.toneMapping=R.ACESFilmicToneMapping;ren.toneMappingExposure=.95;
+ren.shadowMap.enabled=true;ren.shadowMap.type=R.PCFSoftShadowMap;$('w').appendChild(ren.domElement);
+const sc=new R.Scene(),cam=new R.PerspectiveCamera(60,innerWidth/innerHeight,.2,2500);
+sc.fog=new R.FogExp2(0xc2dae9,.0011);
+// sky
+const skyMat=new R.ShaderMaterial({side:R.BackSide,depthWrite:false,vertexShader:'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p;void main(){float h=clamp(p.y,0.,1.);vec3 c=mix(vec3(.62,.78,.9),vec3(.09,.3,.7),pow(h,.5));vec3 sd=normalize(vec3(.5,.55,.65));float s=max(dot(p,sd),0.);c+=vec3(1.,.85,.6)*(pow(s,700.)*4.+pow(s,10.)*.3);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}'});
+const sky=new R.Mesh(new R.SphereGeometry(1200,24,12),skyMat);sky.frustumCulled=false;sky.renderOrder=-1;sc.add(sky);
+const pm=new R.PMREMGenerator(ren),es=new R.Scene();es.add(new R.Mesh(new R.SphereGeometry(50,16,8),skyMat));sc.environment=pm.fromScene(es).texture;
+sc.add(new R.HemisphereLight(0xdff0ff,0x4d6b3c,.3));
+const sun=new R.DirectionalLight(0xfff2d8,2.4);sc.add(sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sh=sun.shadow.camera;sh.near=10;sh.far=800;sh.left=sh.bottom=-110;sh.right=sh.top=110;sun.shadow.bias=-.0004;sun.shadow.normalBias=.4;
+const SD=new R.Vector3(.5,.55,.65).normalize().multiplyScalar(300);
+// helpers
+const cv=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new R.CanvasTexture(c);t.encoding=R.sRGBEncoding;t.anisotropy=8;return t};
+const M=(c,r=.5,m=.2,o={})=>new R.MeshStandardMaterial(Object.assign({color:c,roughness:r,metalness:m},o));
+const rep=(t,x,y)=>{const u=t.clone();u.needsUpdate=true;u.wrapS=u.wrapT=R.RepeatWrapping;u.repeat.set(x,y);return u};
+const gt=cv(256,256,(x,w,h)=>{x.fillStyle='#5f8a2e';x.fillRect(0,0,w,h);for(let i=0;i<2600;i++){x.fillStyle=`hsla(${70+Math.random()*30},${40+Math.random()*25}%,${24+Math.random()*24}%,.5)`;x.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*3,3+Math.random()*7)}});
+const ct=cv(128,128,(x,w,h)=>{x.fillStyle='#8d8f90';x.fillRect(0,0,w,h);for(let i=0;i<1400;i++){const g=90+Math.random()*90;x.fillStyle=`rgb(${g},${g},${g})`;x.fillRect(Math.random()*w,Math.random()*h,2,2)}});
+const dm=new R.Object3D();
+function inst(geo,mat,it,col,cast=true){const m=new R.InstancedMesh(geo,mat,it.length);it.forEach((p,i)=>{dm.position.set(p[0],p[1],p[2]);dm.rotation.set(0,p[3]||0,0);dm.scale.setScalar(p[4]||1);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);if(col)m.setColorAt(i,new R.Color(col(i)))});m.frustumCulled=false;m.castShadow=cast;m.receiveShadow=true;sc.add(m);return m}
+const add=(g,m,x,y,z,rx=0,ry=0,rz=0,cast=true,rec=true)=>{const o=new R.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=cast;o.receiveShadow=rec;sc.add(o);return o};
+// ground
+[[220,BR.a],[BR.b,-11500]].forEach(([a,b])=>{const l=a-b;const t=rep(gt,1400/6,l/6);add(new R.PlaneGeometry(1400,l),M(0xffffff,1,0,{map:t}),0,0,(a+b)/2,-Math.PI/2,0,0,false);add(new R.BoxGeometry(4.8,.4,l),M(0xffffff,1,0,{map:rep(ct,2,l/2)}),0,.2,(a+b)/2);add(new R.BoxGeometry(4.8,.4,l),M(0xffffff,1,0,{map:rep(ct,2,l/2)}),15.2,.2,(a+b)/2)});
+let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+const fc=[0xd9a516,0xc9b037,0x4f8a2c,0x8a9a2a,0xb8963a];
+const fp=[];for(let i=0;i<360;i++){const z=200-rnd()*11700;if(z<BR.a+10&&z>BR.b-10)continue;fp.push([(rnd()<.5?-1:1)*(18+rnd()*80),.06,z,0,1])}
+inst(new R.BoxGeometry(26,.1,34),M(0xffffff,1,0),fp,i=>fc[i%5],false);
+// river + bridge
+const bl=BR.a-BR.b,bm=(BR.a+BR.b)/2;
+add(new R.PlaneGeometry(1400,bl),M(0x3a7d8c,.08,.2,{transparent:true,opacity:.92}),0,-2.6,bm,-Math.PI/2,0,0,false);
+add(new R.PlaneGeometry(1400,bl),M(0x5a4a32,1,0),0,-3.4,bm,-Math.PI/2,0,0,false);
+const th=Math.atan(3.4/9);
+add(new R.BoxGeometry(1400,.4,9.4),M(0x5d4d36,1,0),0,-1.7,BR.a-4.5,-th,0,0,false);
+add(new R.BoxGeometry(1400,.4,9.4),M(0x5d4d36,1,0),0,-1.7,BR.b+4.5,th,0,0,false);
+const tm=M(0x2a4a73,.45,.6);
+add(new R.BoxGeometry(7.2,.7,bl),M(0x3b4452,.7,.3),0,.05,bm);
+[-3.3,3.3].forEach(x=>{add(new R.BoxGeometry(.4,.4,bl),tm,x,.4,bm);add(new R.BoxGeometry(.4,.4,bl),tm,x,4.4,bm);
+for(let i=0;i<=10;i++){const z=BR.a-i*12;add(new R.BoxGeometry(.3,4,.3),tm,x,2.4,z);
+if(i<10){add(new R.BoxGeometry(.22,.22,12.65),tm,x,2.4,z-6,(i%2?1:-1)*Math.atan2(4,12))}}});
+[BR.a-1.5,bm,BR.b+1.5].forEach(z=>add(new R.BoxGeometry(6.4,3.8,2.6),M(0x7a828c,.95,0),0,-1.5,z));
+// rails, sleepers, masts
+const rm=M(0xa8b0b8,.3,.9);
+[-.84,.84,14.36,16.04].forEach(x=>add(new R.BoxGeometry(.12,.16,LEN+120),rm,x,.65,-5640,0,0,0,false));
+const sl=[];for(let z=215;z>-11500;z-=.65)sl.push([0,.47,z],[15.2,.47,z]);
+inst(new R.BoxGeometry(2.6,.14,.26),M(0x9a9a94,.9,0),sl,null,false);
+const ms=[];for(let z=140;z>-11500;z-=60)ms.push([4.6,3.8,z]);
+inst(new R.BoxGeometry(.22,7.6,.22),M(0x59636e,.5,.7),ms);
+inst(new R.BoxGeometry(4.8,.14,.14),M(0x59636e,.5,.7),ms.map(m=>[2.3,6.9,m[2]]));
+add(new R.CylinderGeometry(.015,.015,LEN+120,4),rm,0,6.5,-5640,Math.PI/2,0,0,false);
+add(new R.CylinderGeometry(.015,.015,LEN+120,4),rm,15.2,6.5,-5640,Math.PI/2,0,0,false);
+const m2=[];for(let z=140;z>-11500;z-=60)m2.push([19.8,3.8,z]);
+inst(new R.BoxGeometry(.22,7.6,.22),M(0x59636e,.5,.7),m2);inst(new R.BoxGeometry(4.8,.14,.14),M(0x59636e,.5,.7),m2.map(m=>[17.5,6.9,m[2]]));
+add(new R.BoxGeometry(7.2,.7,bl),M(0x3b4452,.7,.3),15.2,.05,bm);[BR.a-1.5,bm,BR.b+1.5].forEach(z=>add(new R.BoxGeometry(6.4,3.8,2.6),M(0x7a828c,.95,0),15.2,-1.5,z));
+// trees
+const tr=[];for(let i=0;i<1100;i++){const z=200-rnd()*11700;if(z<BR.a+25&&z>BR.b-25)continue;if(S.some(s=>Math.abs(s.z-z)<95&&true))continue;tr.push([(rnd()<.5?-1:1)*(13+rnd()*85),0,z,rnd()*6,.7+rnd()*.7])}
+inst(new R.CylinderGeometry(.3,.45,3.2,6),M(0x5a4030,1,0),tr.map(t=>[t[0],1.6*t[4],t[2],t[3],t[4]]));
+inst(new R.ConeGeometry(2,10,7),M(0xffffff,.9,0),tr.map(t=>[t[0],(3+5)*t[4],t[2],t[3],t[4]]),i=>new R.Color().setHSL(.27+rnd()*.07,.45,.2+rnd()*.12));
+// clouds
+const cT=cv(128,64,(x,w,h)=>{const g=x.createRadialGradient(64,32,2,64,32,60);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,w,h)});
+for(let i=0;i<40;i++){const s=new R.Sprite(new R.SpriteMaterial({map:cT,fog:false,depthWrite:false,transparent:true,opacity:.8}));s.scale.set(260+rnd()*200,90,1);s.position.set((rnd()-.5)*1800,220+rnd()*120,200-rnd()*11700);sc.add(s)}
+// stations
+const board=(st,w,h)=>cv(1024,256,(x,W,H)=>{x.fillStyle='#facc15';x.fillRect(0,0,W,H);x.strokeStyle='#0f172a';x.lineWidth=14;x.strokeRect(7,7,W-14,H-14);x.fillStyle='#0f172a';x.textAlign='center';x.textBaseline='middle';
+x.font='bold 54px "Noto Sans Gurmukhi",sans-serif';x.fillText(st.pa,W/2,54);x.font='bold 52px "Noto Sans Devanagari",sans-serif';x.fillText(st.hi,W/2,126);x.font='bold 56px system-ui,sans-serif';x.fillText(st.en.toUpperCase(),W/2,200)});
+const pt=cv(128,128,(x,w,h)=>{x.fillStyle='#9ea3a8';x.fillRect(0,0,w,h);for(let i=0;i<900;i++){const g=130+Math.random()*50;x.fillStyle=`rgb(${g},${g},${g+4})`;x.fillRect(Math.random()*w,Math.random()*h,2,2)}});
+const shM=M(0x3c4757,.6,.4),bc=[0xe8d9b5,0xd9b99b,0xcfd8c2,0xe3cfa0],PX=[-38,-22.8,-7.6,7.6,22.8,38],YT=[-45.6,-30.4,-15.2,30.4,45.6];
+const PM=M(0xffffff,.95,0,{map:rep(pt,3,50)}),YM=M(0xfacc15,.8,0),YB=M(0xffffff,1,0,{map:rep(ct,2,85)}),pil=[],pl2=[],lmp=[];
+const nt=n=>cv(512,128,(x,w,h)=>{x.fillStyle='#0b3b8c';x.fillRect(0,0,w,h);x.strokeStyle='#fff';x.lineWidth=6;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font='bold 30px "Noto Sans Devanagari","Noto Sans Gurmukhi",sans-serif';x.fillText('प्लेटफ़ॉर्म · ਪਲੇਟਫਾਰਮ',w/2,36);x.font='bold 52px system-ui,sans-serif';x.fillText('PLATFORM '+n,w/2,92)});
+const SM=PX.map((_,p)=>M(0xffffff,.6,0,{map:nt(p+1),emissive:0x111111}));
+S.forEach((st,i)=>{const z=st.z,bm2=M(0xffffff,.6,0,{map:board(st),emissive:0x222211});
+PX.forEach((x,p)=>{add(new R.BoxGeometry(8.5,1.15,150),PM,x,.58,z);[-3.9,3.9].forEach(o=>add(new R.BoxGeometry(.3,.04,150),YM,x+o,1.17,z,0,0,0,false));add(new R.BoxGeometry(6.4,.3,70),shM,x,5.6,z);
+for(let k=-3;k<=3;k++)pil.push([x,3.4,z+k*10]);for(let k=-2;k<=2;k++)lmp.push([x,5.2,z+k*30]);
+[-15,15].forEach(o=>{add(new R.PlaneGeometry(3.6,.9),SM[p],x+.2,3.3,z+o,0,Math.PI/2,0,false);add(new R.PlaneGeometry(3.6,.9),SM[p],x-.2,3.3,z+o,0,-Math.PI/2,0,false)});
+if(p===2||p===3){const f=p===2?1:-1;[-35,35].forEach(o=>{add(new R.PlaneGeometry(7,1.75),bm2,x+f*3.7,3.4,z+o,0,f*Math.PI/2,0,false);[-3,3].forEach(q=>pl2.push([x+f*3.7,2.85,z+o+q]))})}});
+add(new R.BoxGeometry(14,7,30),M(bc[i%4],.9,0),-64,3.5,z);add(new R.BoxGeometry(15,.7,32),M(0x7a2e22,.8,0),-64,7.3,z);add(new R.PlaneGeometry(22,5.5),bm2,-56.9,4.5,z,0,Math.PI/2,0,false);
+YT.forEach(x=>{add(new R.BoxGeometry(4.8,.4,170),YB,x,.2,z);[-.84,.84].forEach(r=>add(new R.BoxGeometry(.12,.16,170),rm,x+r,.65,z,0,0,0,false))})});
+inst(new R.CylinderGeometry(.16,.16,4.5,8),shM,pil);inst(new R.CylinderGeometry(.08,.08,3.4,6),shM,pl2);
+inst(new R.SphereGeometry(.22,8,6),M(0xfff4c4,.4,0,{emissive:0xffdd88,emissiveIntensity:1.5}),lmp,null,false);
+// crowd
+const ag=[];S.forEach(st=>{for(let k=0;k<36;k++)ag.push({x:PX[rnd()*6|0]+(rnd()-.5)*6,z:st.z-64+rnd()*128,z0:st.z,v:rnd()<.5?0:(rnd()<.5?-1:1)*(.5+rnd()*.8),h:.85+rnd()*.25,ph:rnd()*6})});
+const sc1=[0xffffff,0xef4444,0x3b82f6,0xf59e0b,0x10b981,0xec4899,0x7c3aed],sk=[0x8d5524,0xc68642,0xe0ac69,0x6b4423];
+const bod=inst(new R.CylinderGeometry(.22,.27,1.1,8),M(0xffffff,.9,0),ag.map(a=>[a.x,2,a.z]),i=>sc1[i%7]),hed=inst(new R.SphereGeometry(.16,10,8),M(0xffffff,.8,0),ag.map(a=>[a.x,2,a.z]),i=>sk[i%4]);
+// train
+const train=new R.Group();sc.add(train);const wh=[];
+const dk=M(0x1d2127,.7,.5),wm=M(0x2a2d31,.4,.9),cyl=new R.CylinderGeometry(.45,.45,.12,20);
+const bx=(w,h,d,m,x,y,z,p)=>{const o=new R.Mesh(new R.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;(p||train).add(o);return o};
+function axle(z){const p=new R.Group();p.position.set(0,1.18,z);train.add(p);[-.75,.75].forEach(x=>{const d=new R.Mesh(cyl,wm);d.rotation.z=Math.PI/2;d.position.x=x;d.castShadow=true;p.add(d);bx(.14,.8,.08,M(0x777c82,.4,.8),x,0,0,p)});wh.push(p)}
+const cs=M(0xffffff,.3,.35,{map:cv(1024,128,(x,w,h)=>{x.fillStyle='#e6e9ee';x.fillRect(0,0,w,h);x.fillStyle='#2b6cb0';x.fillRect(0,102,w,12);x.fillStyle='#b3202a';x.fillRect(0,90,w,8);for(let i=1;i<13;i++){const g=x.createLinearGradient(0,22,0,70);g.addColorStop(0,'#6f93b5');g.addColorStop(1,'#16222f');x.fillStyle=g;x.fillRect(70+i*62,22,48,48)}x.fillStyle='#b9c0c8';[18,950].forEach(p=>x.fillRect(p,14,40,86))})});
+const bM=M(0xe0e4e9,.35,.35),rM=M(0x8c9199,.6,.4);
+function coach(zc){bx(2.7,3.2,23.9,dk,0,2.7,zc);const m=new R.Mesh(new R.BoxGeometry(3.1,3.3,22),[cs,cs,rM,dk,bM,bM]);m.position.set(0,2.75,zc);m.castShadow=true;train.add(m);bx(2.4,.25,21.5,rM,0,4.52,zc);bx(2.6,.6,17,dk,0,.98,zc);[-7.5,7.5].forEach(o=>{bx(1.1,.3,3.4,dk,0,1.3,zc+o);axle(zc+o-1.1);axle(zc+o+1.1)})}
+const BL='#1d4e9c';
+const ls=M(0xffffff,.35,.4,{map:cv(512,128,(x,w,h)=>{x.fillStyle=BL;x.fillRect(0,0,w,h);x.fillStyle='#f2ecd4';x.fillRect(0,64,w,12);x.fillStyle='#10264d';x.fillRect(0,112,w,16);for(let i=0;i<8;i++){x.fillStyle='#143a78';x.fillRect(30+i*58,14,40,44);x.fillStyle='#0b2550';for(let k=0;k<7;k++)x.fillRect(30+i*58,18+k*6,40,2)}})});
+const lf=M(0xffffff,.35,.4,{map:cv(256,300,(x,w,h)=>{x.fillStyle=BL;x.fillRect(0,0,w,h);for(const px of[18,138]){const g=x.createLinearGradient(0,30,0,110);g.addColorStop(0,'#7da0c4');g.addColorStop(1,'#101a26');x.fillStyle=g;x.fillRect(px,30,100,80)}x.fillStyle='#f2ecd4';x.fillRect(0,215,w,14);x.fillStyle='#fff';x.fillRect(88,236,80,36);x.fillStyle='#111';x.font='bold 26px system-ui';x.textAlign='center';x.fillText('30015',128,264)})});
+const em=M(0xfffff0,.3,0,{emissive:0xffffcc,emissiveIntensity:2.5});
+function pan(z){const a=(y0,z0,y1,z1)=>{const l=Math.hypot(y1-y0,z1-z0);bx(.07,.07,l,dk,0,(y0+y1)/2,(z0+z1)/2).rotation.x=Math.atan2(-(y1-y0),z1-z0)};a(4.75,z+1.5,5.65,z);a(5.65,z,6.42,z+1.5);bx(1.9,.06,.5,wm,0,6.45,z+1.5)}
+function loco(){const m=new R.Mesh(new R.BoxGeometry(3,3.6,20),[ls,ls,M(0x1d4e9c,.4,.4),dk,M(0x1d4e9c,.4,.4),lf]);m.position.set(0,2.95,10);m.castShadow=true;train.add(m);
+bx(2.2,.35,14,rM,0,4.9,10);pan(6);pan(14);bx(2.8,.7,18,dk,0,.98,10);
+[4,16].forEach(zb=>{bx(1.1,.35,6,dk,0,1.3,zb);[-2.1,0,2.1].forEach(o=>axle(zb+o))});
+const hl=new R.Mesh(new R.CylinderGeometry(.22,.22,.1,16),em);hl.rotation.x=Math.PI/2;hl.position.set(0,2.72,-.07);train.add(hl);
+[-.95,.95].forEach(x=>{const l=new R.Mesh(new R.CylinderGeometry(.12,.12,.1,12),em);l.rotation.x=Math.PI/2;l.position.set(x,2.72,-.07);train.add(l)})}
+loco();for(let i=0;i<5;i++)coach(32+i*24);
+// audio
+let ac,au=true,eg,nb;
+function ainit(){if(ac)return;try{ac=new(window.AudioContext||window.webkitAudioContext)();const n=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=n.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){l=(l+.02*(Math.random()*2-1))/1.02;d[i]=l*3.5}nb=n;const e=ac.createBufferSource();e.buffer=n;e.loop=true;const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=320;eg=ac.createGain();eg.gain.value=0;e.connect(f);f.connect(eg);eg.connect(ac.destination);e.start()}catch(e){ac=null}}
+function horn(){if(!ac||!au)return;[311,392].forEach(fq=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sawtooth';o.frequency.value=fq;g.gain.setValueAtTime(.0001,ac.currentTime);g.gain.exponentialRampToValueAtTime(.09,ac.currentTime+.06);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+1.3);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+1.4)})}
+function clack(v){if(!ac||!au)return;const s=ac.createBufferSource(),g=ac.createGain();s.buffer=nb;g.gain.value=Math.min(.12,v/150);s.connect(g);g.connect(ac.destination);s.start(0,Math.random(),.07)}
+// traffic
+const tf=[],lg=new R.BoxGeometry(3,3.6,20),cg=new R.BoxGeometry(3.1,3.3,22),lb=M(0x1d4e9c,.4,.4);let tdz=1;
+function mkT(){const g=new R.Group(),l=new R.Mesh(lg,[ls,ls,lb,dk,lb,lf]);l.position.set(0,2.95,10);l.castShadow=true;g.add(l);const n=6+(rnd()*4|0);
+for(let i=0;i<n;i++){const c=new R.Mesh(cg,[cs,cs,rM,dk,bM,bM]);c.position.set(0,2.75,32+i*24);c.castShadow=true;g.add(c)}
+const u=new R.Mesh(new R.BoxGeometry(2.2,.8,20+24*n),dk);u.position.set(0,.9,10+12*n);g.add(u);g.position.x=15.2;g.visible=false;sc.add(g);return g}
+for(let i=0;i<3;i++)tf.push(mkT());
+// announcements
+function say(t,l){const y=window.speechSynthesis;if(!au||!y||!y.getVoices().some(v=>v.lang.replace('_','-').toLowerCase().startsWith(l.slice(0,2))))return;const u=new SpeechSynthesisUtterance(t);u.lang=l;u.rate=.9;y.speak(u)}
+function ann(f){if(window.speechSynthesis)speechSynthesis.cancel();const st=S[J.list[J.k]],A=S[J.list[0]],B=S[J.list[J.list.length-1]],n=J.pn,N='54369';
+say(`यात्रीगण कृपया ध्यान दें। ${st.hi} स्टेशन पर, गाड़ी संख्या ${N}, ${A.hi} से ${B.hi} के बीच चलने वाली गाड़ी, प्लेटफार्म संख्या ${n} पर ${f?'खड़ी है':'आ रही है'}।`,'hi-IN');
+say(`May I have your attention please. At ${st.en}, train number ${N}, running between ${A.en} and ${B.en}, ${f?'is standing on':'is arriving shortly on'} platform number ${n}.`,'en-IN');
+say(`ਕਿਰਪਾ ਕਰਕੇ ਧਿਆਨ ਦਿਓ। ${st.pa} ਸਟੇਸ਼ਨ ਤੇ, ਗੱਡੀ ਨੰਬਰ ${N}, ${A.pa} ਤੋਂ ${B.pa} ਵਿਚਕਾਰ ਚੱਲਣ ਵਾਲੀ ਗੱਡੀ, ਪਲੇਟਫਾਰਮ ਨੰਬਰ ${n} ਤੇ ${f?'ਖੜ੍ਹੀ ਹੈ':'ਆ ਰਹੀ ਹੈ'}।`,'pa-IN')}
+// state
+let J=null,s=0,v=0,thr=0,brk=0,demo=false,cm=0,tsz=null,run=false,dw=0,cd=0,bt=0;const k={};
+const tg=i=>S[i].z+70*J.dz;
+const bn=(sub,st)=>{$('bs').textContent=sub;$('bt').innerHTML=`${st.pa}<br>${st.hi}<br>${st.en}`;$('bn').classList.add('on');clearTimeout(bt);bt=setTimeout(()=>$('bn').classList.remove('on'),4500)};
+function start(dmo){ainit();const a=+$('fr').value,b=+$('to').value;if(a===b){$('fr').focus();return}
+const dz=a<b?-1:1,list=[];for(let i=a;i!==b+(dz<0?1:-1);i+=dz<0?1:-1)list.push(i);
+J={list,dz,k:1,ap:-1};s=tg(a);tdz=-dz;tf.forEach((g,i)=>{g.visible=true;g.rotation.y=tdz>0?Math.PI:0;g.position.z=s+dz*(700+i*800)});v=thr=brk=0;demo=dmo;tsz=null;run=true;$('ov').style.display='none';$('en').style.display='none';$('ab').textContent=demo?'AUTO ON':'AUTO OFF';
+const rt=$('rt');rt.querySelectorAll('.m').forEach(e=>e.remove());const t0=tg(a),t1=tg(b);list.forEach(i=>{const m=document.createElement('div');m.className='m';m.style.left=((tg(i)-t0)/(t1-t0)*100)+'%';m.innerHTML=`<i>${S[i].c}</i>`;rt.appendChild(m)});J.t0=t0;J.t1=t1;bn('Departing',S[a])}
+$('go').onclick=()=>start(false);$('dm').onclick=()=>start(true);
+$('sw').onclick=()=>{const a=$('fr').value;$('fr').value=$('to').value;$('to').value=a};
+$('nj').onclick=()=>{$('en').style.display='none';$('ov').style.display='flex';run=false};
+$('go').disabled=$('dm').disabled=false;$('go').textContent='Start Driving';
+const cn=['CHASE','CAB','SIDE','AERIAL','TRACKSIDE'];
+const camSw=()=>{cm=(cm+1)%5;$('cb').textContent='CAM: '+cn[cm]};
+$('cb').onclick=camSw;$('hb').onclick=horn;
+$('sb').onclick=()=>{au=!au;$('sb').textContent=au?'SOUND ON':'SOUND OFF'};
+const ato=()=>{demo=!demo;$('ab').textContent=demo?'AUTO ON':'AUTO OFF'};$('ab').onclick=ato;
+const hold=(id,key)=>{const e=$(id);e.onpointerdown=ev=>{ev.preventDefault();k[key]=1;e.classList.add('d')};['pointerup','pointerleave','pointercancel'].forEach(t=>e['on'+t]=()=>{k[key]=0;if(key==='b')e.classList.remove('d')})};
+hold('bT','t');hold('bB','b');
+addEventListener('keydown',e=>{const c=e.key.toLowerCase();if(c==='w'||c==='arrowup')k.t=1;if(c==='s'||c==='arrowdown')k.b=1;if(c==='x')thr=0;if(!e.repeat){if(c==='h')horn();if(c==='c')camSw();if(c==='a')ato()}});
+addEventListener('keyup',e=>{const c=e.key.toLowerCase();if(c==='w'||c==='arrowup')k.t=0;if(c==='s'||c==='arrowdown')k.b=0});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+// camera
+const lk=new R.Vector3();let first=true;
+function camUp(dt){train.updateMatrixWorld(true);const L=(x,y,z)=>train.localToWorld(new R.Vector3(x,y,z));let p,l;
+if(cm===0){p=L(4.5,6.5,34);l=L(0,2.6,-8)}else if(cm===1){p=L(.5,3.7,.5);l=L(0,3.3,-60)}else if(cm===2){p=L(-8,2.8,-14);l=L(0,2.5,10)}else if(cm===3){p=L(16,38,45);l=L(0,0,0)}
+else{if(tsz===null||(s-tsz)*J.dz>20)tsz=s+J.dz*160;p=new R.Vector3(-11,3.2,tsz);l=L(0,2.5,-10)}
+if(cm===1||cm===4||first)cam.position.copy(p);else cam.position.lerp(p,1-Math.exp(-5*dt));
+lk.lerp(l,first||cm===1||cm===4?1:1-Math.exp(-6*dt));first=false;
+cam.position.y+=Math.sin(performance.now()/25)*.005*Math.min(v,20)/5;cam.lookAt(lk)}
+// loop
+const clk=new R.Clock();let dist=0;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clk.getDelta(),.05),t=clk.elapsedTime;
+if(run){
+const d=(tg(J.list[J.k])-s)*J.dz;
+if(demo){const bd=v*v/2.4+8;if(d<2&&v>.3){thr=0;brk=1}else if(d<bd){thr=0;brk=Math.min(1,Math.max(.15,v*v/(2*Math.max(d-1,1))/1.5))}else{brk=0;thr=v<27?1:v<29?.3:0}}
+else{if(k.t)thr=Math.min(1,thr+dt*.4);if(k.b){brk=Math.min(1,brk+dt*2);thr=0}else brk=Math.max(0,brk-dt*3)}
+const dv=(thr*1.6*(1-v/33)-brk*1.5-.03-.0004*v*v)*dt;v=Math.max(0,v+(v<=0&&dv<0?0:dv));
+s+=J.dz*v*dt;dist+=v*dt;if(dist>13){dist=0;clack(v)}
+if(d<600&&J.ap!==J.k){J.ap=J.k;J.pn=3+(rnd()*2|0);bn('Train 54369 · Platform '+J.pn,S[J.list[J.k]]);ann(0)}
+if(d<18&&v<.4){const st=S[J.list[J.k]];if(d<-5){s=tg(J.list[J.k]);}v=0;ann(1);J.k++;
+if(J.k>=J.list.length){run=false;$('et').textContent=`You reached ${st.en} (${st.pa} · ${st.hi}). Safe journey!`;$('en').style.display='flex'}else bn('Train 54369 · Platform '+J.pn+' · proceed when ready',st)}
+if(run){const n=S[J.list[J.k]],dd=Math.max(0,(tg(J.list[J.k])-s)*J.dz);$('nx').textContent=n.en;$('ds').textContent=dd>=1000?(dd/1000).toFixed(2)+' km':Math.round(dd)+' m';
+const f=Math.max(0,Math.min(1,(s-J.t0)/(J.t1-J.t0)))*100;$('rf').style.width=f+'%';$('dot').style.left=f+'%'}
+$('sp').textContent=Math.round(v*3.6);$('nt').textContent=Math.round(thr*8);$('bk').textContent=Math.round(brk*100);
+wh.forEach(w=>w.rotation.x-=v*dt/.45*(J.dz<0?1:1))}
+if(J)tf.forEach(g=>{g.position.z+=tdz*27*dt;if((g.position.z-s)*tdz>1100){const fa=Math.max(900,...tf.map(x=>(x.position.z-s)*J.dz));g.position.z=s+J.dz*(fa+300+rnd()*500)}});train.position.set(0,0,s);train.rotation.y=J&&J.dz>0?Math.PI:0;
+if(J){camUp(dt);const cz=s-J.dz*70;sun.position.set(SD.x,SD.y,cz+SD.z);sun.target.position.set(0,0,cz);
+if(eg)eg.gain.setTargetAtTime(au?.03+v/28*.2*(.4+thr*.6):0,ac.currentTime,.1)}
+else{cam.position.set(14,7,-30);cam.lookAt(0,3,-60);sun.position.copy(SD);}
+sky.position.copy(cam.position);
+ag.forEach((a,i)=>{if(a.v){a.z+=a.v*dt;if(Math.abs(a.z-a.z0)>64)a.v=-a.v}const b=a.v?Math.abs(Math.sin(t*6+a.ph))*.05:0;
+dm.rotation.set(0,0,0);dm.scale.set(1,a.h,1);dm.position.set(a.x,1.15+.55*a.h+b,a.z);dm.updateMatrix();bod.setMatrixAt(i,dm.matrix);
+dm.scale.setScalar(1);dm.position.set(a.x,1.15+1.1*a.h+.2+b,a.z);dm.updateMatrix();hed.setMatrixAt(i,dm.matrix)});
+bod.instanceMatrix.needsUpdate=hed.instanceMatrix.needsUpdate=true;
+ren.render(sc,cam)}
+loop();
+}})();
+</script></body></html>
